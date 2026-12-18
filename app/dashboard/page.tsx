@@ -2,7 +2,7 @@
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-import { useMutation } from "convex/react"
+import { useMutation, useConvexAuth } from "convex/react"
 import { api } from "@/convex/_generated/api"
 import { useAuth } from "@clerk/nextjs"
 import { useStableQuery } from "@/hooks/use-stable-query"
@@ -20,6 +20,7 @@ import { useEffect, useState, useRef } from "react"
 
 export default function DashboardPage() {
   const { isLoaded, isSignedIn } = useAuth()
+  const { isAuthenticated, isLoading } = useConvexAuth()
   const createOrGetProfile = useMutation(api.auth.getOrCreateProfile)
   const profile = useStableQuery(api.auth.getMe)
   const kbs = useStableQuery(api.knowledgeBases.list)
@@ -31,7 +32,7 @@ export default function DashboardPage() {
   const createdRef = useRef(false)
 
   useEffect(() => {
-    if (profile === null && !createdRef.current) {
+    if (isAuthenticated && profile === null && !createdRef.current) {
       createdRef.current = true
       createOrGetProfile({ role: "coach" }).catch((e) => {
         console.error("Profile creation failed:", e)
@@ -44,10 +45,11 @@ export default function DashboardPage() {
         })
       })
     }
-  }, [profile, createOrGetProfile, showToast])
+  }, [isAuthenticated, profile, createOrGetProfile, showToast])
 
-  if (!isLoaded) return <div className="p-8 text-sm">Loading...</div>
-  if (!isSignedIn)
+  if (!isLoaded || isLoading || profile === undefined)
+    return <div className="p-8 text-sm">Loading...</div>
+  if (!isSignedIn || !isAuthenticated)
     return <div className="p-8 text-sm">Sign in to access dashboard</div>
 
   if (profile === null) {

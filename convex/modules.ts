@@ -4,7 +4,7 @@ import type { Doc, Id } from "./_generated/dataModel"
 import type { QueryCtx } from "./_generated/server"
 import {
   getOwnedKnowledgeBase,
-  requireAccessibleKnowledgeBase,
+  getAccessibleKnowledgeBase,
   requireCurrentProfile,
   requireOwnedKnowledgeBase,
 } from "./lib/authz"
@@ -32,7 +32,7 @@ export const list = query({
 export const getTree = query({
   args: { knowledgeBaseId: v.id("knowledgeBases") },
   handler: async (ctx, args) => {
-    await requireAccessibleKnowledgeBase(ctx, args.knowledgeBaseId)
+    if (!(await getAccessibleKnowledgeBase(ctx, args.knowledgeBaseId))) return []
     return await getModuleTree(ctx, args.knowledgeBaseId)
   },
 })
