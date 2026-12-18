@@ -79,6 +79,9 @@ Open `http://localhost:3000`.
 
 ## Development
 
+See the [testing guide](test/README.md) for the isolated browser environment,
+Clerk accounts, Convex integration tests and Chromium extension check.
+
 Useful commands:
 
 ```bash

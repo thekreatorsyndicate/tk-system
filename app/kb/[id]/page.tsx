@@ -2,7 +2,7 @@
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-import { useAction, useMutation } from "convex/react"
+import { useAction, useMutation, useConvexAuth } from "convex/react"
 import { api } from "@/convex/_generated/api"
 import { useAuth } from "@clerk/nextjs"
 import { useStableQuery } from "@/hooks/use-stable-query"
@@ -27,6 +27,7 @@ export default function KBChatPage({
 }) {
   const { id } = use(params)
   const { isLoaded, isSignedIn } = useAuth()
+  const { isAuthenticated, isLoading } = useConvexAuth()
   const { showToast } = useToast()
   const router = useRouter()
   const profile = useStableQuery(api.auth.getMe)
@@ -82,7 +83,7 @@ export default function KBChatPage({
   }, [messages])
 
   useEffect(() => {
-    if (!isLoaded || profile === undefined) return
+    if (!isLoaded || !isAuthenticated || profile === undefined) return
     if (!isSignedIn || profile !== null) {
       createdProfileRef.current = false
       return
@@ -120,6 +121,7 @@ export default function KBChatPage({
     }
   }, [
     getOrCreateProfile,
+    isAuthenticated,
     isLoaded,
     isSignedIn,
     profile,
@@ -127,11 +129,11 @@ export default function KBChatPage({
     showToast,
   ])
 
-  if (!isLoaded || kb === undefined || moduleTree === undefined) {
+  if (!isLoaded || isLoading || kb === undefined || moduleTree === undefined) {
     return <div className="p-8 text-sm">Loading...</div>
   }
 
-  if (!isSignedIn) {
+  if (!isSignedIn || !isAuthenticated) {
     return (
       <div className="flex min-h-svh items-center justify-center p-8">
         <p className="text-sm text-muted-foreground">
@@ -140,8 +142,6 @@ export default function KBChatPage({
       </div>
     )
   }
-
-  if (!kb) return <div className="p-8 text-sm">Knowledge base not found</div>
 
   if (profile === undefined || profile === null) {
     return (
@@ -174,6 +174,8 @@ export default function KBChatPage({
       </div>
     )
   }
+
+  if (!kb) return <div className="p-8 text-sm">Knowledge base not found</div>
 
   const safeKb = kb
   const safeConversations = conversations ?? []

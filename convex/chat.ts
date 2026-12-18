@@ -578,11 +578,11 @@ async function rankRetrievalPass(args: {
     args.expandedQuery
   )
   const queryTerms = getRetrievalTerms(args.parsedQuery, args.expandedQuery)
-  const textSearchIds = await getTextSearchChunkIds(
-    args.ctx,
-    args.knowledgeBaseId,
-    searchQueries
-  )
+  // Mock retrieval scans the course. A full-text hit on a common word
+  // should not override the measured overlap with the question.
+  const textSearchIds = args.useMockAi
+    ? new Set<string>()
+    : await getTextSearchChunkIds(args.ctx, args.knowledgeBaseId, searchQueries)
   const vectorSearchIds = await getVectorSearchChunkIds({
     ctx: args.ctx,
     knowledgeBaseId: args.knowledgeBaseId,
