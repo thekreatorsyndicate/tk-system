@@ -9,7 +9,9 @@ type PageHeaderProps = {
   description?: React.ReactNode
   actions?: React.ReactNode
   className?: string
-} & Omit<React.ComponentProps<"div">, "title"> function PageHeader({
+} & Omit<React.ComponentProps<"div">, "title">
+
+function PageHeader({
   eyebrow,
   title,
   description,
