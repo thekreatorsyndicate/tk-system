@@ -1,0 +1,125 @@
+.tk-tutor {
+  font:
+    14px/1.55 system-ui,
+    sans-serif;
+  max-width: 44rem;
+  margin: auto;
+  padding: 16px;
+  overflow-wrap: anywhere;
+  color: inherit;
+}
+.tk-tutor * {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.tk-tutor h2 {
+  font-size: 1.28rem;
+  font-weight: 600;
+  line-height: 1.3;
+  margin: 12px 0;
+}
+.tk-tutor p,
+.tk-tutor article {
+  margin: 10px 0;
+}
+.tk-tutor label,
+.tk-tutor small {
+  font-size: 12px;
+  display: block;
+  flex: 1;
+}
+.tk-tutor select,
+.tk-tutor textarea,
+.tk-tutor button {
+  border: 1px solid #82958f70;
+  border-radius: 8px;
+  font: inherit;
+  background: transparent;
+  color: inherit;
+  padding: 8px 10px;
+}
+.tk-tutor select,
+.tk-tutor textarea {
+  width: 100%;
+  display: block;
+  font-size: 14px;
+  margin-top: 4px;
+}
+.tk-tutor option {
+  color: CanvasText;
+  background: Canvas;
+}
+.tk-tutor button,
+.tk-tutor summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+}
+.tk-tutor button {
+  margin: 6px 5px 0 0;
+}
+.tk-tutor button:hover,
+.tk-tutor button[aria-pressed="true"],
+.tk-tutor aside,
+.tk-question {
+  background: #699e8f20;
+}
+.tk-tutor button.tk-primary {
+  background: #13634e;
+  color: white;
+  padding-inline: 22px;
+  margin-right: 0;
+}
+.tk-tutor button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.tk-tutor :focus-visible {
+  outline: 2px solid #2b9d85;
+  outline-offset: 2px;
+}
+.tk-tutor aside,
+.tk-question,
+.tk-tutor details {
+  padding: 10px 12px;
+  border-radius: 10px;
+}
+.tk-tutor details {
+  border: 1px solid #82958f55;
+  margin: 6px 0;
+}
+.tk-controls {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+  margin: 10px 0;
+}
+.tk-path {
+  font-weight: 600;
+}
+.tk-messages {
+  max-height: 48dvh;
+  overflow: auto;
+  padding: 4px 2px;
+  margin: 10px 0;
+}
+.tk-question {
+  white-space: pre-wrap;
+  margin-left: 12% !important;
+}
+.tk-tutor form > div {
+  text-align: right;
+}
+.tk-tutor pre,
+.tk-tutor table {
+  display: block;
+  overflow: auto;
+}
+.tk-tutor ul,
+.tk-tutor ol {
+  list-style: revert;
+  padding-left: 20px;
+}
+.tk-tutor article {
+  padding-bottom: 12px;
+}

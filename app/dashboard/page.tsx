@@ -16,52 +16,28 @@ import {
   Plus,
 } from "@phosphor-icons/react"
 import { useRouter } from "next/navigation"
-import { useEffect, useState, useRef } from "react"
+import { useTutorProfile } from "@/components/tutor/profile"
+import { useState } from "react"
 
 export default function DashboardPage() {
-  const { isLoaded, isSignedIn } = useAuth()
+  const { isLoaded, isSignedIn, userId } = useAuth()
   const { isAuthenticated, isLoading } = useConvexAuth()
-  const createOrGetProfile = useMutation(api.auth.getOrCreateProfile)
+  const ready = useTutorProfile(userId)
   const profile = useStableQuery(api.auth.getMe)
   const kbs = useStableQuery(api.knowledgeBases.list)
   const publishedKBs = useStableQuery(api.knowledgeBases.listPublished)
   const router = useRouter()
-  const { showToast } = useToast()
   const [studentPreview, setStudentPreview] = useState(false)
-  const [profileSetupFailed, setProfileSetupFailed] = useState(false)
-  const createdRef = useRef(false)
-
-  useEffect(() => {
-    if (isAuthenticated && profile === null && !createdRef.current) {
-      createdRef.current = true
-      createOrGetProfile({ role: "coach" }).catch((e) => {
-        console.error("Profile creation failed:", e)
-        setProfileSetupFailed(true)
-        showToast({
-          title: "Profile setup failed",
-          description:
-            "We could not create your profile. Refresh the page to try again.",
-          variant: "error",
-        })
-      })
-    }
-  }, [isAuthenticated, profile, createOrGetProfile, showToast])
-
   if (!isLoaded || isLoading || profile === undefined)
     return <div className="p-8 text-sm">Loading...</div>
   if (!isSignedIn || !isAuthenticated)
     return <div className="p-8 text-sm">Sign in to access dashboard</div>
 
-  if (profile === null) {
-    return (
-      <div className="p-8 text-sm">
-        {profileSetupFailed
-          ? "Profile setup failed. Refresh the page to try again."
-          : "Setting up your profile..."}
-      </div>
-    )
-  }
-
+  if (ready === false)
+    return <p>Verify your primary email and reload to continue.</p>
+  if (!ready || !profile) return <p>Setting up your profile…</p>
+  if (profile.role !== "coach")
+    return <StudentPreview publishedKBs={publishedKBs} />
   if (studentPreview) {
     return (
       <StudentPreview
@@ -296,7 +272,7 @@ function StudentPreview({
   onExit,
 }: {
   publishedKBs: any
-  onExit: () => void
+  onExit?: () => void
 }) {
   const router = useRouter()
   return (
@@ -317,7 +293,7 @@ function StudentPreview({
                 className="size-4 text-primary"
                 aria-hidden="true"
               />
-              Student preview
+              {onExit ? "Student preview" : "Your courses"}
             </p>
             <h1 className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
               Published course chats.
@@ -327,14 +303,16 @@ function StudentPreview({
               and available to them.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onExit}
-            className="inline-flex w-fit items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm font-medium transition-colors hover:bg-muted"
-          >
-            <Books className="size-4" aria-hidden="true" />
-            Exit Preview
-          </button>
+          {onExit && (
+            <button
+              type="button"
+              onClick={onExit}
+              className="inline-flex w-fit items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm font-medium transition-colors hover:bg-muted"
+            >
+              <Books className="size-4" aria-hidden="true" />
+              Exit Preview
+            </button>
+          )}
         </div>
       </section>
 

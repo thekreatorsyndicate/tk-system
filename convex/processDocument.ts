@@ -1,3 +1,4 @@
+import { internal } from "./_generated/api"
 import { v } from "convex/values"
 import { internalMutation, internalQuery } from "./_generated/server"
 import { OPENAI_EMBEDDING_MODEL } from "./lib/aiProviders"
@@ -11,7 +12,7 @@ export const updateStatus = internalMutation({
       v.literal("uploading"),
       v.literal("processing"),
       v.literal("ready"),
-      v.literal("error"),
+      v.literal("error")
     ),
     errorMessage: v.optional(v.string()),
     clearErrorMessage: v.optional(v.boolean()),
@@ -181,13 +182,32 @@ export const backfillSearchFields = internalMutation({
   args: {
     limit: v.optional(v.number()),
     dryRun: v.optional(v.boolean()),
+    knowledgeBaseId: v.optional(v.id("knowledgeBases")),
+    cursor: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const limit = Math.min(Math.max(args.limit ?? 100, 1), 500)
-    const chunks = await ctx.db
-      .query("documentChunks")
-      .filter((q) => q.neq(q.field("searchVersion"), SEARCH_VERSION))
-      .take(limit)
+    const courseId = args.knowledgeBaseId
+    const page = courseId
+      ? await ctx.db
+          .query("documentChunks")
+          .withIndex("by_knowledgeBaseId", (q) =>
+            q.eq("knowledgeBaseId", courseId)
+          )
+          .paginate({ numItems: 50, cursor: args.cursor ?? null })
+      : null
+    if (page && !page.isDone)
+      await ctx.scheduler.runAfter(
+        0,
+        internal.processDocument.backfillSearchFields,
+        { ...args, cursor: page.continueCursor }
+      )
+    const chunks =
+      page?.page ??
+      (await ctx.db
+        .query("documentChunks")
+        .filter((q) => q.neq(q.field("searchVersion"), SEARCH_VERSION))
+        .take(limit))
     const metadataByKnowledgeBaseId = new Map<
       string,
       {

@@ -30,10 +30,14 @@ browser sessions are saved in the repository. Clerk needs network access.
 - `pnpm test:e2e --headed` shows browser interactions. Inspect terminal output,
   local Convex logs and failure screenshots in test-results. Treat browser
   artifacts as private. Tracing is off because traces can contain session data.
-- `pnpm test:extension` installs a temporary Manifest V3 fixture in a fresh
-  Chromium profile, checks its service worker and side panel options, and
-  renders the panel document in a tab. Phase 1 must still test the product
-  extension, native toolbar opening, session changes and restart behavior.
+- `pnpm extension:typecheck` and `pnpm extension:build` check the Chrome client.
+- `pnpm test:extension` builds and installs the product, verifies the action
+  configuration, opens the native side panel through Chrome's API and checks
+  the signed-out document at 320px before and after restarting Chromium.
+- `TK_SYNC_TEST=1 pnpm test:e2e` also builds against the disposable backend
+  and exercises the panel document inside a Chrome extension tab alongside
+  the mobile web tutor. See the [release checklist](../extension/README.md)
+  for manual checks including the physical toolbar click.
 
 For a change, reproduce the problem, run focused tests, exercise the affected
 journey and check console and backend errors. Rerun after fixing failures.

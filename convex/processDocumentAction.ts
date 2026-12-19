@@ -352,13 +352,6 @@ export const processDocument = internalAction({
   handler: async (ctx, args) => {
     const openAiApiKey = globalThis.process.env.OPENAI_API_KEY
     const geminiApiKey = globalThis.process.env.GEMINI_API_KEY
-    const provider = resolveAiProvider({
-      requestedProvider: globalThis.process.env.AI_PROVIDER,
-      mockAi: globalThis.process.env.MOCK_AI,
-      openAiApiKey,
-      geminiApiKey,
-    })
-
     const doc = await ctx.runQuery(internal.documents.getInternal, {
       id: args.documentId,
     })
@@ -374,6 +367,13 @@ export const processDocument = internalAction({
     await cleanupDocumentChunks(ctx, args.documentId)
 
     try {
+      const provider = resolveAiProvider({
+        requestedProvider: globalThis.process.env.AI_PROVIDER,
+        mockAi: globalThis.process.env.MOCK_AI,
+        openAiApiKey,
+        geminiApiKey,
+      })
+
       const text = await extractTextFromStorage(
         ctx,
         doc.storageId,

@@ -30,18 +30,18 @@ type ChatReplyOptions = {
 }
 
 export function resolveAiProvider(args: ResolveProviderArgs): AiProvider {
-  if (args.mockAi !== "false") return "mock"
+  if (args.mockAi === "true") return "mock"
+  if (args.mockAi !== "false")
+    throw new Error("Configure MOCK_AI before sending course data.")
 
   const requestedProvider = args.requestedProvider?.toLowerCase()
-  if (requestedProvider === "gemini") {
-    return args.geminiApiKey ? "gemini" : "mock"
-  }
-
-  if (requestedProvider === "openai" || !requestedProvider) {
-    return args.openAiApiKey ? "openai" : "mock"
-  }
-
-  return "mock"
+  if (requestedProvider === "gemini" && args.geminiApiKey) return "gemini"
+  if (
+    (!requestedProvider || requestedProvider === "openai") &&
+    args.openAiApiKey
+  )
+    return "openai"
+  throw new Error("AI provider unavailable. Try again later.")
 }
 
 export function getEmbeddingModel(provider: AiProvider): string {

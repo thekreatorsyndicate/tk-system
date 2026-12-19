@@ -1,3 +1,4 @@
+import { internal } from "./_generated/api"
 import { v } from "convex/values"
 import { mutation, query } from "./_generated/server"
 import type { Doc, Id } from "./_generated/dataModel"
@@ -22,7 +23,7 @@ export const list = query({
     return await ctx.db
       .query("modules")
       .withIndex("by_knowledgeBaseId", (q) =>
-        q.eq("knowledgeBaseId", args.knowledgeBaseId),
+        q.eq("knowledgeBaseId", args.knowledgeBaseId)
       )
       .order("asc")
       .collect()
@@ -32,7 +33,8 @@ export const list = query({
 export const getTree = query({
   args: { knowledgeBaseId: v.id("knowledgeBases") },
   handler: async (ctx, args) => {
-    if (!(await getAccessibleKnowledgeBase(ctx, args.knowledgeBaseId))) return []
+    if (!(await getAccessibleKnowledgeBase(ctx, args.knowledgeBaseId)))
+      return []
     return await getModuleTree(ctx, args.knowledgeBaseId)
   },
 })
@@ -49,12 +51,12 @@ export const getTreeForDashboard = query({
 
 async function getModuleTree(
   ctx: QueryCtx,
-  knowledgeBaseId: Id<"knowledgeBases">,
+  knowledgeBaseId: Id<"knowledgeBases">
 ) {
   const allModules = await ctx.db
     .query("modules")
     .withIndex("by_knowledgeBaseId", (q) =>
-      q.eq("knowledgeBaseId", knowledgeBaseId),
+      q.eq("knowledgeBaseId", knowledgeBaseId)
     )
     .order("asc")
     .collect()
@@ -91,6 +93,12 @@ export const create = mutation({
 
     await requireOwnedKnowledgeBase(ctx, args.knowledgeBaseId)
 
+    if (
+      args.parentId &&
+      (await ctx.db.get(args.parentId))?.knowledgeBaseId !==
+        args.knowledgeBaseId
+    )
+      throw new Error("Invalid parent")
     let order = args.order
     if (order === undefined) {
       const existing = await ctx.db
@@ -98,7 +106,7 @@ export const create = mutation({
         .withIndex("by_knowledgeBaseId_parentId", (q) =>
           q
             .eq("knowledgeBaseId", args.knowledgeBaseId)
-            .eq("parentId", args.parentId ?? undefined),
+            .eq("parentId", args.parentId ?? undefined)
         )
         .collect()
       order = existing.length
@@ -140,6 +148,12 @@ export const update = mutation({
     if (args.order !== undefined) patch.order = args.order
 
     await ctx.db.patch("modules", args.id, patch)
+    if (args.name !== undefined && args.name !== mod.name)
+      await ctx.scheduler.runAfter(
+        0,
+        internal.processDocument.backfillSearchFields,
+        { knowledgeBaseId: mod.knowledgeBaseId }
+      )
     return await ctx.db.get("modules", args.id)
   },
 })
@@ -157,35 +171,17 @@ export const remove = mutation({
     const kb = await ctx.db.get("knowledgeBases", mod.knowledgeBaseId)
     if (!kb || kb.coachId !== profile._id) throw new Error("Not authorized")
 
-    const children = await ctx.db
+    const child = await ctx.db
       .query("modules")
       .withIndex("by_knowledgeBaseId_parentId", (q) =>
-        q.eq("knowledgeBaseId", mod.knowledgeBaseId).eq("parentId", args.id),
+        q.eq("knowledgeBaseId", mod.knowledgeBaseId).eq("parentId", args.id)
       )
-      .collect()
-
-    for (const child of children) {
-      const childDocs = await ctx.db
-        .query("documents")
-        .withIndex("by_moduleId", (q) => q.eq("moduleId", child._id))
-        .collect()
-
-      for (const doc of childDocs) {
-        await ctx.db.patch("documents", doc._id, { moduleId: undefined })
-      }
-
-      await ctx.db.delete("modules", child._id)
-    }
-
-    const docs = await ctx.db
+      .first()
+    const doc = await ctx.db
       .query("documents")
       .withIndex("by_moduleId", (q) => q.eq("moduleId", args.id))
-      .collect()
-
-    for (const doc of docs) {
-      await ctx.db.patch("documents", doc._id, { moduleId: undefined })
-    }
-
+      .first()
+    if (child || doc) throw new Error("Remove documents and submodules first")
     await ctx.db.delete("modules", args.id)
   },
 })

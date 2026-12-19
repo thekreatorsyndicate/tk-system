@@ -5,6 +5,9 @@ export default defineSchema({
   profiles: defineTable({
     name: v.string(),
     email: v.string(),
+    verified: v.optional(v.boolean()),
+    sendWindow: v.optional(v.number()),
+    sendCount: v.optional(v.number()),
     tokenIdentifier: v.string(),
     imageUrl: v.optional(v.string()),
     role: v.union(v.literal("coach"), v.literal("student")),
@@ -115,7 +118,31 @@ export default defineSchema({
       filterFields: ["knowledgeBaseId", "embeddingModel"],
     }),
 
+  pendingTutorSelections: defineTable({
+    profileId: v.id("profiles"),
+    knowledgeBaseId: v.id("knowledgeBases"),
+    moduleId: v.id("modules"),
+    expires: v.number(),
+  })
+    .index("by_profileId", ["profileId"])
+    .index("by_expires", ["expires"]),
+  messageFeedback: defineTable({
+    messageId: v.id("messages"),
+    profileId: v.id("profiles"),
+    knowledgeBaseId: v.id("knowledgeBases"),
+    moduleId: v.optional(v.id("modules")),
+    helpful: v.boolean(),
+    reason: v.optional(v.string()),
+    updatedAt: v.number(),
+  })
+    .index("by_messageId_and_profileId", ["messageId", "profileId"])
+    .index("by_knowledgeBaseId", ["knowledgeBaseId"]),
   conversations: defineTable({
+    scopeMode: v.optional(
+      v.union(v.literal("lesson"), v.literal("module"), v.literal("course"))
+    ),
+    pending: v.optional(v.id("messages")),
+    started: v.optional(v.number()),
     knowledgeBaseId: v.id("knowledgeBases"),
     userId: v.id("profiles"),
     title: v.string(),
@@ -124,9 +151,17 @@ export default defineSchema({
   })
     .index("by_knowledgeBaseId", ["knowledgeBaseId"])
     .index("by_userId_and_knowledgeBaseId", ["userId", "knowledgeBaseId"])
+    .index("by_userId_and_knowledgeBaseId_and_scopeMode_and_pinnedModuleId", [
+      "userId",
+      "knowledgeBaseId",
+      "scopeMode",
+      "pinnedModuleId",
+    ])
     .index("by_userId", ["userId"]),
 
   messages: defineTable({
+    requestId: v.optional(v.string()),
+    failed: v.optional(v.boolean()),
     conversationId: v.id("conversations"),
     role: v.union(v.literal("user"), v.literal("assistant")),
     content: v.string(),
@@ -157,5 +192,7 @@ export default defineSchema({
         })
       )
     ),
-  }).index("by_conversationId", ["conversationId"]),
+  })
+    .index("by_conversationId_and_requestId", ["conversationId", "requestId"])
+    .index("by_conversationId", ["conversationId"]),
 })

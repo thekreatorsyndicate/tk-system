@@ -1,0 +1,59 @@
+body {
+  margin: 0;
+  color: #182e29;
+  background: #fcfcfa;
+  font:
+    14px/1.55 system-ui,
+    sans-serif;
+}
+header,
+footer {
+  padding: 14px 16px;
+  border-bottom: 1px solid #d6e2df;
+}
+header {
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  font-size: 18px;
+}
+header span,
+footer {
+  font-size: 12px;
+  letter-spacing: normal;
+  color: #546b65;
+  font-weight: 500;
+}
+header span {
+  margin-left: 6px;
+}
+footer {
+  border: 0;
+}
+.welcome {
+  padding: 28px 16px;
+}
+h1 {
+  font-size: 22px;
+  line-height: 1.25;
+}
+a,
+button {
+  color: #11624e;
+}
+.welcome a,
+.welcome button {
+  display: inline-block;
+  padding: 9px 14px;
+  border-radius: 8px;
+  font: inherit;
+  cursor: pointer;
+}
+.welcome a {
+  background: #13634e;
+  color: white;
+  text-decoration: none;
+}
+.welcome button {
+  background: none;
+  border: 1px solid #d6e2df;
+}

@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "TK Course Tutor",
+  "version": "0.1.0",
+  "minimum_chrome_version": "116",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqdRTScJhdAydjJniIUhP8BYYfhVVcx7xhUp0Agh1u8LH1BrVzZOvkmoX0viZ0sVuPgINo5v40PG0JpPzUZSF8vLXbOilI4a8Pkb4Fu4uNfbahNDGQaIIpfr/ZzprjWezqwPnODY3FRuwFSbunuaIy2OWvvx/C4O7wdX5LtaJ7aLncFyGwk5DWRkV30Bh/1noG1knlIx7NAM/lHCJM9Gec6wKXD1mB+x7A0coAOdddujNH8ZpRIJr5xu4Jzwabr598EmWxDvhZV0uZ7iATTTStLW2DTVzWmFE4lDN+vYgtmzFXt8VkGLdRMNQs7r90pZGyq7MG0ABqla7u0HanFLePwIDAQAB",
+  "permissions": [
+    "sidePanel",
+    "cookies",
+    "storage"
+  ],
+  "action": {
+    "default_title": "Open TK Tutor"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "side_panel": {
+    "default_path": "panel.html"
+  }
+}

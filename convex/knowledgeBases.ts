@@ -1,3 +1,4 @@
+import { removeMessage, pilot } from "./lib/tutor"
 import { v } from "convex/values"
 import { mutation, query } from "./_generated/server"
 import type { Doc, Id } from "./_generated/dataModel"
@@ -10,9 +11,7 @@ import {
   requireOwnedKnowledgeBase,
 } from "./lib/authz"
 
-type PublishReadinessCtx =
-  | Pick<QueryCtx, "db">
-  | Pick<MutationCtx, "db">
+type PublishReadinessCtx = Pick<QueryCtx, "db"> | Pick<MutationCtx, "db">
 
 function normalizeEmail(email: string) {
   return email.trim().toLowerCase()
@@ -20,20 +19,20 @@ function normalizeEmail(email: string) {
 
 async function getPublishReadiness(
   ctx: PublishReadinessCtx,
-  knowledgeBase: Doc<"knowledgeBases">,
+  knowledgeBase: Doc<"knowledgeBases">
 ) {
   const documents = await ctx.db
     .query("documents")
     .withIndex("by_knowledgeBaseId", (q) =>
-      q.eq("knowledgeBaseId", knowledgeBase._id as Id<"knowledgeBases">),
+      q.eq("knowledgeBaseId", knowledgeBase._id as Id<"knowledgeBases">)
     )
     .collect()
 
   const hasDetails = knowledgeBase.title.trim().length > 0
   const hasDocuments = documents.length > 0
   const readyCount = documents.filter((doc) => doc.status === "ready").length
-  const blockingCount = documents.filter((doc) =>
-    doc.status === "uploading" || doc.status === "processing",
+  const blockingCount = documents.filter(
+    (doc) => doc.status === "uploading" || doc.status === "processing"
   ).length
 
   const blockingReasons = []
@@ -43,7 +42,9 @@ async function getPublishReadiness(
     blockingReasons.push("Wait for at least one document to be ready.")
   }
   if (blockingCount > 0) {
-    blockingReasons.push("Wait for uploading or processing documents to finish.")
+    blockingReasons.push(
+      "Wait for uploading or processing documents to finish."
+    )
   }
 
   return {
@@ -67,8 +68,8 @@ export const list = query({
 })
 
 export const listPublished = query({
-  args: {},
-  handler: async (ctx) => {
+  args: { pilotOnly: v.optional(v.boolean()) },
+  handler: async (ctx, args) => {
     const profile = await getCurrentProfile(ctx)
     if (!profile) return []
 
@@ -93,9 +94,9 @@ export const listPublished = query({
       if (kb?.isPublished) accessible.set(kb._id, kb)
     }
 
-    return Array.from(accessible.values()).sort(
-      (a, b) => b._creationTime - a._creationTime,
-    )
+    return Array.from(accessible.values())
+      .filter((kb) => !args.pilotOnly || pilot(kb._id))
+      .sort((a, b) => b._creationTime - a._creationTime)
   },
 })
 
@@ -121,7 +122,8 @@ export const create = mutation({
   },
   handler: async (ctx, args) => {
     const profile = await requireCurrentProfile(ctx)
-    if (profile.role !== "coach") throw new Error("Only coaches can create knowledge bases")
+    if (profile.role !== "coach")
+      throw new Error("Only coaches can create knowledge bases")
 
     const id = await ctx.db.insert("knowledgeBases", {
       title: args.title,
@@ -153,7 +155,7 @@ export const update = mutation({
       const readiness = await getPublishReadiness(ctx, nextKnowledgeBase)
       if (!readiness.canPublish) {
         throw new Error(
-          `Cannot publish yet. ${readiness.blockingReasons.join(" ")}`,
+          `Cannot publish yet. ${readiness.blockingReasons.join(" ")}`
         )
       }
     }
@@ -176,7 +178,7 @@ export const listEnrollments = query({
     const enrollments = await ctx.db
       .query("enrollments")
       .withIndex("by_knowledgeBaseId", (q) =>
-        q.eq("knowledgeBaseId", args.knowledgeBaseId),
+        q.eq("knowledgeBaseId", args.knowledgeBaseId)
       )
       .order("desc")
       .collect()
@@ -186,9 +188,11 @@ export const listEnrollments = query({
         const profile = await ctx.db.get(enrollment.profileId)
         return {
           ...enrollment,
-          profile,
+          profile: profile
+            ? { name: profile.name, email: profile.email }
+            : null,
         }
-      }),
+      })
     )
   },
 })
@@ -201,21 +205,23 @@ export const enrollStudentByEmail = mutation({
   handler: async (ctx, args) => {
     const { profile: coach } = await requireOwnedKnowledgeBase(
       ctx,
-      args.knowledgeBaseId,
+      args.knowledgeBaseId
     )
     if (coach.role !== "coach") throw new Error("Not authorized")
 
     const email = normalizeEmail(args.email)
     if (!email) throw new Error("Email is required")
 
-    const student = await ctx.db
+    const matches = await ctx.db
       .query("profiles")
       .withIndex("by_email", (q) => q.eq("email", email))
-      .first()
-
-    if (!student) {
+      .take(2)
+    if (matches.length > 1)
+      throw new Error("Multiple accounts match this email")
+    const student = matches[0]
+    if (!student?.verified) {
       throw new Error(
-        "No profile found for that email. Ask the student to sign in first.",
+        "No profile found for that email. Ask the student to sign in first."
       )
     }
 
@@ -224,7 +230,7 @@ export const enrollStudentByEmail = mutation({
       .withIndex("by_profileId_and_knowledgeBaseId", (q) =>
         q
           .eq("profileId", student._id)
-          .eq("knowledgeBaseId", args.knowledgeBaseId),
+          .eq("knowledgeBaseId", args.knowledgeBaseId)
       )
       .unique()
 
@@ -285,9 +291,7 @@ export const remove = mutation({
 
     const conversations = await ctx.db
       .query("conversations")
-      .withIndex("by_knowledgeBaseId", (q) =>
-        q.eq("knowledgeBaseId", args.id),
-      )
+      .withIndex("by_knowledgeBaseId", (q) => q.eq("knowledgeBaseId", args.id))
       .collect()
 
     for (const conv of conversations) {
@@ -296,16 +300,14 @@ export const remove = mutation({
         .withIndex("by_conversationId", (q) => q.eq("conversationId", conv._id))
         .collect()
       for (const msg of msgs) {
-        await ctx.db.delete("messages", msg._id)
+        await removeMessage(ctx, msg)
       }
       await ctx.db.delete("conversations", conv._id)
     }
 
     const enrollments = await ctx.db
       .query("enrollments")
-      .withIndex("by_knowledgeBaseId", (q) =>
-        q.eq("knowledgeBaseId", args.id),
-      )
+      .withIndex("by_knowledgeBaseId", (q) => q.eq("knowledgeBaseId", args.id))
       .collect()
 
     for (const enrollment of enrollments) {
