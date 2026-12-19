@@ -50,6 +50,7 @@ const server = spawn(
     cwd: dir,
     stdio: "inherit",
     env: {
+      TK_SYNC_TEST: process.env.TK_SYNC_TEST,
       HOME: process.env.HOME,
       PATH: process.env.PATH,
       TMPDIR: process.env.TMPDIR,

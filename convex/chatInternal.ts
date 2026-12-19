@@ -1,57 +1,9 @@
+import { internal } from "./_generated/api"
+import { authorizeThread, pilot } from "./lib/tutor"
 import { v } from "convex/values"
 import { internalMutation, internalQuery } from "./_generated/server"
 import type { Doc, Id } from "./_generated/dataModel"
 import type { QueryCtx } from "./_generated/server"
-
-export const getProfile = internalQuery({
-  args: { tokenIdentifier: v.string() },
-  handler: async (ctx, args) => {
-    return await ctx.db
-      .query("profiles")
-      .withIndex("by_tokenIdentifier", (q) =>
-        q.eq("tokenIdentifier", args.tokenIdentifier)
-      )
-      .unique()
-  },
-})
-
-export const getConversation = internalQuery({
-  args: { id: v.id("conversations") },
-  handler: async (ctx, args) => {
-    return await ctx.db.get("conversations", args.id)
-  },
-})
-
-export const getKB = internalQuery({
-  args: { id: v.id("knowledgeBases") },
-  handler: async (ctx, args) => {
-    return await ctx.db.get("knowledgeBases", args.id)
-  },
-})
-
-export const canAccessKnowledgeBase = internalQuery({
-  args: {
-    profileId: v.id("profiles"),
-    knowledgeBaseId: v.id("knowledgeBases"),
-  },
-  handler: async (ctx, args) => {
-    const kb = await ctx.db.get(args.knowledgeBaseId)
-    if (!kb) return false
-    if (kb.coachId === args.profileId) return true
-    if (!kb.isPublished) return false
-
-    const enrollment = await ctx.db
-      .query("enrollments")
-      .withIndex("by_profileId_and_knowledgeBaseId", (q) =>
-        q
-          .eq("profileId", args.profileId)
-          .eq("knowledgeBaseId", args.knowledgeBaseId),
-      )
-      .unique()
-
-    return enrollment !== null
-  },
-})
 
 async function getModuleContext(
   ctx: QueryCtx,
@@ -63,7 +15,9 @@ async function getModuleContext(
     .withIndex("by_knowledgeBaseId", (q) =>
       q.eq("knowledgeBaseId", knowledgeBaseId)
     )
-    .take(5000)
+    .take(5001)
+  if (modules.length > 5000)
+    throw new Error("Search incomplete. Too many modules.")
   const moduleById = new Map(modules.map((mod) => [mod._id, mod]))
 
   function getModulePath(moduleId: Id<"modules"> | undefined): string[] {
@@ -121,34 +75,36 @@ async function attachChunkContext(
   ctx: QueryCtx,
   chunks: Doc<"documentChunks">[],
   knowledgeBaseId: Id<"knowledgeBases">,
-  pinnedModuleId: Id<"modules"> | undefined
+  pinnedModuleId: Id<"modules"> | undefined,
+  context?: Awaited<ReturnType<typeof getModuleContext>>
 ) {
-  const documents = new Map()
+  const documents = new Map<Id<"documents">, Doc<"documents">>()
   for (const chunk of chunks) {
     if (documents.has(chunk.documentId)) continue
     const document = await ctx.db.get(chunk.documentId)
     if (document) documents.set(chunk.documentId, document)
   }
 
-  const moduleContext = await getModuleContext(ctx, knowledgeBaseId, pinnedModuleId)
+  const moduleContext =
+    context ?? (await getModuleContext(ctx, knowledgeBaseId, pinnedModuleId))
 
   return chunks.flatMap((chunk) => {
     const document = documents.get(chunk.documentId)
     if (!document || document.status !== "ready") return []
     if (document.knowledgeBaseId !== knowledgeBaseId) return []
 
-    const modulePath =
-      chunk.modulePath && chunk.modulePath.length > 0
-        ? chunk.modulePath
-        : moduleContext.getModulePath(chunk.moduleId)
-    const scopeIds =
-      chunk.scopeIds && chunk.scopeIds.length > 0
-        ? chunk.scopeIds
-        : moduleContext.getScopeIds(chunk.moduleId)
-
+    if (
+      chunk.knowledgeBaseId !== knowledgeBaseId ||
+      chunk.moduleId !== document.moduleId
+    )
+      return []
+    const modulePath = moduleContext.getModulePath(chunk.moduleId)
+    if (chunk.moduleId && !modulePath.length) return []
+    const scopeIds = moduleContext.getScopeIds(chunk.moduleId)
     return {
       ...chunk,
-      documentTitle: chunk.documentTitle ?? document.filename,
+      documentTitle: document.filename,
+      modulePathText: modulePath.join(" "),
       documentEmbeddingModel: document.embeddingModel,
       documentEmbeddingDimensions: document.embeddingDimensions,
       modulePath,
@@ -168,23 +124,6 @@ export const getCandidateChunks = internalQuery({
     pinnedModuleId: v.optional(v.id("modules")),
   },
   handler: async (ctx, args) => {
-    const documents = await ctx.db
-      .query("documents")
-      .withIndex("by_knowledgeBaseId", (q) =>
-        q.eq("knowledgeBaseId", args.knowledgeBaseId)
-      )
-      .take(5000)
-
-    const readyDocuments = documents.filter(
-      (document) => document.status === "ready"
-    )
-    const documentById = new Map(readyDocuments.map((doc) => [doc._id, doc]))
-    const moduleContext = await getModuleContext(
-      ctx,
-      args.knowledgeBaseId,
-      args.pinnedModuleId
-    )
-
     const chunks: Doc<"documentChunks">[] = await ctx.db
       .query("documentChunks")
       .withIndex("by_knowledgeBaseId", (q) =>
@@ -192,33 +131,12 @@ export const getCandidateChunks = internalQuery({
       )
       .take(5000)
 
-    return chunks.flatMap((chunk) => {
-      const document = documentById.get(chunk.documentId)
-      if (!document) return []
-
-      const modulePath =
-        chunk.modulePath && chunk.modulePath.length > 0
-          ? chunk.modulePath
-          : moduleContext.getModulePath(chunk.moduleId)
-      const scopeIds =
-        chunk.scopeIds && chunk.scopeIds.length > 0
-          ? chunk.scopeIds
-          : moduleContext.getScopeIds(chunk.moduleId)
-
-      return {
-        ...chunk,
-        documentTitle: chunk.documentTitle ?? document.filename,
-        documentEmbeddingModel: document.embeddingModel,
-        documentEmbeddingDimensions: document.embeddingDimensions,
-        modulePath,
-        scopeIds,
-        selectedScopeIds: moduleContext.selectedScopeIds,
-        isInPinnedScope:
-          !moduleContext.descendantModuleIds ||
-          (chunk.moduleId !== undefined &&
-            moduleContext.descendantModuleIds.has(chunk.moduleId)),
-      }
-    })
+    return attachChunkContext(
+      ctx,
+      chunks,
+      args.knowledgeBaseId,
+      args.pinnedModuleId
+    )
   },
 })
 
@@ -323,6 +241,139 @@ export const getChunksByIds = internalQuery({
   },
 })
 
+export const strictCandidates = internalQuery({
+  args: { conversationId: v.id("conversations") },
+  handler: async (ctx, { conversationId }) => {
+    const { thread } = await authorizeThread(ctx, conversationId)
+    const { knowledgeBaseId, pinnedModuleId, scopeMode } = thread
+    const context = await getModuleContext(ctx, knowledgeBaseId, pinnedModuleId)
+    const targets =
+      scopeMode === "module"
+        ? [...context.descendantModuleIds!]
+        : [pinnedModuleId]
+    if (targets.length > 250)
+      throw new Error("Search incomplete. Choose a smaller module.")
+    const chunks: Doc<"documentChunks">[] = []
+    // Bound the data crossing the query/action boundary, including stored vectors.
+    let bytes = 0
+    for (const target of targets) {
+      const rows = target
+        ? ctx.db
+            .query("documentChunks")
+            .withIndex("by_knowledgeBaseId_and_moduleId", (q) =>
+              q.eq("knowledgeBaseId", knowledgeBaseId).eq("moduleId", target)
+            )
+        : ctx.db
+            .query("documentChunks")
+            .withIndex("by_knowledgeBaseId", (q) =>
+              q.eq("knowledgeBaseId", knowledgeBaseId)
+            )
+      for await (const row of rows) {
+        bytes +=
+          (row.content.length + (row.searchText?.length ?? 0)) * 4 +
+          (row.embedding.length + (row.embeddingOpenAi1536?.length ?? 0)) * 8 +
+          2048
+        if (bytes > 4_000_000 || chunks.length >= 250)
+          throw new Error("Search incomplete. Choose a smaller lesson.")
+        chunks.push(row)
+      }
+    }
+    return (
+      await attachChunkContext(
+        ctx,
+        chunks,
+        knowledgeBaseId,
+        pinnedModuleId,
+        context
+      )
+    ).map((chunk) => ({
+      ...chunk,
+      embeddingOpenAi1536: undefined,
+      searchText: undefined,
+      modulePathText: chunk.modulePath.join(" "),
+    }))
+  },
+})
+
+export const beginSend = internalMutation({
+  args: {
+    conversationId: v.id("conversations"),
+    content: v.string(),
+    requestId: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const { profile, thread, kb } = await authorizeThread(
+      ctx,
+      args.conversationId
+    )
+    if (
+      process.env.PAUSE_AI === "true" ||
+      (thread.scopeMode && !pilot(thread.knowledgeBaseId))
+    )
+      throw new Error("Tutor paused")
+    if (
+      !args.content.trim() ||
+      args.content.length > 3000 ||
+      (args.requestId !== undefined &&
+        (!args.requestId || args.requestId.length > 100))
+    )
+      throw new Error("Invalid question")
+    const now = Date.now()
+    if (thread.pending && now - (thread.started ?? 0) < 300000)
+      throw new Error("Already answering")
+    const previous = args.requestId
+      ? await ctx.db
+          .query("messages")
+          .withIndex("by_conversationId_and_requestId", (q) =>
+            q.eq("conversationId", thread._id).eq("requestId", args.requestId)
+          )
+          .unique()
+      : null
+    if (
+      previous &&
+      ((!previous.failed && previous._id !== thread.pending) ||
+        previous.content !== args.content)
+    )
+      throw new Error("Already sent")
+    const reset = !profile.sendWindow || now - profile.sendWindow >= 3600000
+    const count = reset ? 0 : (profile.sendCount ?? 0)
+    if (count >= 60) throw new Error("Hourly question limit reached")
+    await ctx.db.patch(profile._id, {
+      sendWindow: reset ? now : profile.sendWindow,
+      sendCount: count + 1,
+    })
+    if (thread.pending && (await ctx.db.get(thread.pending)))
+      await ctx.db.patch(thread.pending, { failed: true })
+    if (previous) await ctx.db.patch(previous._id, { failed: false })
+    const id =
+      previous?._id ??
+      (await ctx.db.insert("messages", { ...args, role: "user" }))
+    await ctx.db.patch(thread._id, { pending: id, started: now })
+    // A terminated action cannot run its catch block. Release its lock on expiry.
+    const request = { id, started: now, conversationId: thread._id }
+    await ctx.scheduler.runAfter(
+      300000,
+      internal.chatInternal.failSend,
+      request
+    )
+    return { request, conversation: thread, kb }
+  },
+})
+export const failSend = internalMutation({
+  args: {
+    conversationId: v.id("conversations"),
+    id: v.id("messages"),
+    started: v.number(),
+  },
+  handler: async (ctx, args) => {
+    const thread = await ctx.db.get(args.conversationId)
+    if (thread?.pending === args.id && thread.started === args.started) {
+      await ctx.db.patch(args.id, { failed: true })
+      await ctx.db.patch(thread._id, { pending: undefined, started: undefined })
+    }
+  },
+})
+
 export const getPreviousMessages = internalQuery({
   args: { conversationId: v.id("conversations") },
   handler: async (ctx, args) => {
@@ -331,15 +382,17 @@ export const getPreviousMessages = internalQuery({
       .withIndex("by_conversationId", (q) =>
         q.eq("conversationId", args.conversationId)
       )
-      .order("asc")
-      .take(100)
+      .order("desc")
+      .take(13)
   },
 })
 
 export const insertMessage = internalMutation({
   args: {
     conversationId: v.id("conversations"),
-    role: v.union(v.literal("user"), v.literal("assistant")),
+    id: v.id("messages"),
+    started: v.number(),
+    role: v.literal("assistant"),
     content: v.string(),
     sourceChunks: v.optional(
       v.array(
@@ -370,6 +423,20 @@ export const insertMessage = internalMutation({
     ),
   },
   handler: async (ctx, args) => {
+    const { thread } = await authorizeThread(ctx, args.conversationId)
+    if (thread.pending !== args.id || thread.started !== args.started)
+      throw new Error("Request expired")
+    for (const source of args.sourceChunks ?? []) {
+      const doc = await ctx.db.get(source.documentId)
+      if (
+        doc?.status !== "ready" ||
+        doc.knowledgeBaseId !== thread.knowledgeBaseId ||
+        doc.moduleId !== source.moduleId ||
+        !(await ctx.db.get(source.chunkId))
+      )
+        throw new Error("Material changed")
+    }
+    await ctx.db.patch(thread._id, { pending: undefined, started: undefined })
     await ctx.db.insert("messages", {
       conversationId: args.conversationId,
       role: args.role,

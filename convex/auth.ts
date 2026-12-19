@@ -13,41 +13,52 @@ export const getMe = query({
     return await ctx.db
       .query("profiles")
       .withIndex("by_tokenIdentifier", (q) =>
-        q.eq("tokenIdentifier", identity.tokenIdentifier),
+        q.eq("tokenIdentifier", identity.tokenIdentifier)
       )
       .unique()
   },
 })
 
 export const getOrCreateProfile = mutation({
-  args: {
-    name: v.optional(v.string()),
-    email: v.optional(v.string()),
-    imageUrl: v.optional(v.string()),
-    role: v.optional(v.union(v.literal("coach"), v.literal("student"))),
-  },
-  handler: async (ctx, args) => {
+  args: {},
+  handler: async (ctx) => {
     const identity = await ctx.auth.getUserIdentity()
     if (!identity) throw new Error("Not authenticated")
-
+    const email = normalizeEmail(identity.email)
+    if (!email || identity.emailVerified !== true)
+      throw new Error("Verify your primary email before continuing")
     const existing = await ctx.db
       .query("profiles")
       .withIndex("by_tokenIdentifier", (q) =>
-        q.eq("tokenIdentifier", identity.tokenIdentifier),
+        q.eq("tokenIdentifier", identity.tokenIdentifier)
       )
       .unique()
-
-    if (existing) return existing
-
-    const profileId = await ctx.db.insert("profiles", {
-      name: args.name ?? identity.name ?? identity.email ?? "Unknown",
-      email: normalizeEmail(args.email ?? identity.email),
+    const coach = process.env.COACH_EMAILS?.split(",")
+      .map(normalizeEmail)
+      .includes(email)
+    const fields = {
+      email,
+      verified: true,
+      role: coach
+        ? ("coach" as const)
+        : (existing?.role ?? ("student" as const)),
+    }
+    if (existing) {
+      if (
+        existing.email !== email ||
+        !existing.verified ||
+        existing.role !== fields.role
+      )
+        await ctx.db.patch(existing._id, fields)
+      return ctx.db.get(existing._id)
+    }
+    const id = await ctx.db.insert("profiles", {
+      ...fields,
+      name: identity.name || email,
       tokenIdentifier: identity.tokenIdentifier,
-      imageUrl: args.imageUrl ?? identity.pictureUrl,
-      role: args.role ?? "student",
+      imageUrl: identity.pictureUrl,
     })
-
-    return await ctx.db.get("profiles", profileId)
+    return ctx.db.get(id)
   },
 })
 
@@ -63,7 +74,7 @@ export const updateProfile = mutation({
     const profile = await ctx.db
       .query("profiles")
       .withIndex("by_tokenIdentifier", (q) =>
-        q.eq("tokenIdentifier", identity.tokenIdentifier),
+        q.eq("tokenIdentifier", identity.tokenIdentifier)
       )
       .unique()
 

@@ -2,7 +2,7 @@
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-import { useMutation } from "convex/react"
+import { useQuery, useMutation } from "convex/react"
 import { api } from "@/convex/_generated/api"
 import { useAuth } from "@clerk/nextjs"
 import { useStableQuery } from "@/hooks/use-stable-query"
@@ -103,8 +103,7 @@ function ModuleTreeItem({
             Remove this module?
           </p>
           <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-            This removes the module and its sub-modules. Documents in them stay
-            in the knowledge base without a module.
+            Remove all documents and submodules before deleting this module.
           </p>
           <div className="mt-2 flex gap-2">
             <button
@@ -151,7 +150,13 @@ export default function KBDetailPage({
   const kb = useStableQuery(api.knowledgeBases.getForDashboard, {
     id: id as any,
   })
-  const documents = useStableQuery(api.documents.list, {
+  const pilot = useStableQuery(api.selections.target, { course: id })
+  const summary = useQuery(
+    api.feedback.summary,
+    kb ? { knowledgeBaseId: kb._id } : "skip"
+  )
+  const [copyStatus, setCopyStatus] = useState("")
+  const documents = useQuery(api.documents.list, {
     knowledgeBaseId: id as any,
   })
   const moduleTree = useStableQuery(api.modules.getTreeForDashboard, {
@@ -726,6 +731,76 @@ export default function KBDetailPage({
 
       <main className="flex min-w-0 flex-col gap-8">
         <div className="flex flex-col gap-3">
+          {pilot && (
+            <section className="grid gap-2 rounded border p-4 text-sm">
+              <h2 className="font-medium">Lesson resources</h2>
+              <p>
+                Upload a TXT or Markdown transcript to each lesson. Add the link
+                to your Skool resources after publishing.
+              </p>
+              {flattenedModules
+                .filter((m) => !m.children?.length)
+                .map((m) => {
+                  const files = documents.filter((d) => d.moduleId === m._id)
+                  const ready = files.some((d) => d.status === "ready")
+                  const path = `/kb/${id}?lesson=${m._id}`
+                  return (
+                    <div
+                      key={m._id}
+                      className="flex flex-wrap items-center gap-3 border-t py-2"
+                    >
+                      <span className="mr-auto">
+                        {getModulePath(m, flattenedModules).join(" / ")}
+                      </span>
+                      <span>
+                        {[...new Set(files.map((d) => d.status))].join(", ") ||
+                          "Empty"}
+                      </span>
+                      {ready && (
+                        <>
+                          <a className="underline" href={path}>
+                            Preview lesson
+                          </a>
+                          <button
+                            className="underline"
+                            onClick={async () => {
+                              try {
+                                await navigator.clipboard.writeText(
+                                  new URL(
+                                    path,
+                                    process.env.NEXT_PUBLIC_TK_ORIGIN ||
+                                      window.location.origin
+                                  ).href
+                                )
+                                setCopyStatus("Lesson link copied.")
+                              } catch {
+                                setCopyStatus(
+                                  "Copy failed. Open the preview and copy its address."
+                                )
+                              }
+                            }}
+                          >
+                            Copy lesson link
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  )
+                })}
+              <span role="status">{copyStatus}</span>
+              <p>
+                Feedback from the latest 1,000 votes appears after five distinct
+                students respond per group.
+              </p>
+              {summary?.map((row) => (
+                <p key={row.id}>
+                  {flattenedModules.find((m) => m._id === row.id)?.name ??
+                    "Course"}{" "}
+                  · {row.yes} helpful · {row.no} didn’t help
+                </p>
+              ))}
+            </section>
+          )}
           <h2 className="text-sm font-medium">Modules</h2>
           {moduleTree.length === 0 ? (
             <p className="text-xs text-muted-foreground">

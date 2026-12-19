@@ -1,5 +1,6 @@
 "use client"
 
+import { useTutorProfile } from "@/components/tutor/profile"
 import { api } from "@/convex/_generated/api"
 import { SignInButton, useAuth } from "@clerk/nextjs"
 import { useStableQuery } from "@/hooks/use-stable-query"
@@ -20,7 +21,8 @@ type KnowledgeBaseSummary = {
 }
 
 export default function HomePage() {
-  const { isSignedIn } = useAuth()
+  const { isSignedIn, userId } = useAuth()
+  const ready = useTutorProfile(userId)
   const publishedKBs = useStableQuery(api.knowledgeBases.listPublished)
   const ownedKBs = useStableQuery(api.knowledgeBases.list)
   const accessibleCourses = (publishedKBs ?? []) as KnowledgeBaseSummary[]
@@ -35,6 +37,11 @@ export default function HomePage() {
   return (
     <main className="min-h-[calc(100svh-4rem)] bg-background px-4 pt-4 pb-12 sm:px-6 lg:px-8">
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-8">
+        {ready === false && (
+          <p role="alert">
+            Verify your primary email and reload to set up your TK profile.
+          </p>
+        )}
         <section className="border-b border-border/80 pb-8">
           <div className="max-w-2xl">
             <p className="mb-3 inline-flex items-center gap-2 rounded-full border border-border/80 bg-background/80 px-3 py-1 text-xs font-medium text-muted-foreground">

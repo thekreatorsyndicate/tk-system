@@ -14,9 +14,13 @@
     "typecheck": "tsc --noEmit",
     "test:e2e": "playwright test",
     "test:accounts": "node e2e/accounts.mjs",
-    "test:extension": "node e2e/extension.mjs"
+    "test:extension": "node e2e/extension.mjs",
+    "extension:build": "node extension/build.mjs",
+    "extension:typecheck": "tsc -p extension/tsconfig.json",
+    "extension:package": "node extension/build.mjs --zip"
   },
   "dependencies": {
+    "@clerk/chrome-extension": "^3.1.126",
     "@clerk/nextjs": "^7.3.3",
     "@phosphor-icons/react": "^2.1.10",
     "class-variance-authority": "^0.7.1",
@@ -43,6 +47,7 @@
     "@eslint/eslintrc": "^3",
     "@playwright/test": "^1.66.1",
     "@tailwindcss/postcss": "^4.2.1",
+    "@types/chrome": "^0.3.10",
     "@types/node": "^25.5.0",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",

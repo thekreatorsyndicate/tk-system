@@ -4,7 +4,9 @@
 
 import { useAction, useMutation, useConvexAuth } from "convex/react"
 import { api } from "@/convex/_generated/api"
-import { useAuth } from "@clerk/nextjs"
+import { Tutor } from "@/components/tutor/tutor"
+import { useTutorProfile } from "@/components/tutor/profile"
+import { SignInButton, useAuth } from "@clerk/nextjs"
 import { useStableQuery } from "@/hooks/use-stable-query"
 import { useToast } from "@/components/toast"
 import {
@@ -22,9 +24,53 @@ type MobilePanel = "conversations" | "modules" | null
 
 export default function KBChatPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>
+  searchParams: Promise<{ lesson?: string | string[]; tutor?: string }>
 }) {
+  const { id } = use(params)
+  const { lesson, tutor } = use(searchParams)
+  const { userId, isLoaded } = useAuth()
+  if (Array.isArray(lesson) || !/^[a-z0-9]{20,64}$/.test(id))
+    return <p>Lesson unavailable.</p>
+  if (lesson === undefined && tutor === undefined)
+    return <Legacy key={userId} params={params} />
+  if (!isLoaded) return <p>Loading…</p>
+  if (!userId)
+    return (
+      <main className="p-8">
+        <SignInButton
+          mode="modal"
+          forceRedirectUrl={`/kb/${id}?${lesson === undefined ? "tutor=1" : "lesson=" + encodeURIComponent(lesson)}`}
+        >
+          <button>Sign in to open this lesson</button>
+        </SignInButton>
+      </main>
+    )
+  return <Hosted key={userId} account={userId} course={id} lesson={lesson} />
+}
+function Hosted({
+  account,
+  course,
+  lesson,
+}: {
+  account: string
+  course: string
+  lesson?: string
+}) {
+  const ready = useTutorProfile(account)
+  if (!ready)
+    return (
+      <p>
+        {ready === false
+          ? "Verify your primary email and reload."
+          : "Connecting…"}
+      </p>
+    )
+  return <Tutor initial={{ course, lesson }} />
+}
+function Legacy({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
   const { isLoaded, isSignedIn } = useAuth()
   const { isAuthenticated, isLoading } = useConvexAuth()
@@ -32,6 +78,7 @@ export default function KBChatPage({
   const router = useRouter()
   const profile = useStableQuery(api.auth.getMe)
   const hasProfile = profile !== undefined && profile !== null
+  const pilot = useStableQuery(api.selections.target, { course: id })
   const kb = useStableQuery(api.knowledgeBases.get, { id: id as any })
   const moduleTree = useStableQuery(api.modules.getTree, {
     knowledgeBaseId: id as any,
@@ -95,7 +142,7 @@ export default function KBChatPage({
     setCreatingProfile(true)
     setProfileSetupError(null)
 
-    getOrCreateProfile({ role: "student" })
+    getOrCreateProfile({})
       .then((createdProfile) => {
         if (!createdProfile)
           throw new Error("Profile setup returned no profile")
@@ -417,9 +464,17 @@ export default function KBChatPage({
                     />
                     <h1 className="truncate">{safeKb.title}</h1>
                   </div>
+                  {pilot && (
+                    <button
+                      className="text-xs underline"
+                      onClick={() => router.push(`/kb/${id}?tutor=1`)}
+                    >
+                      Open lesson tutor
+                    </button>
+                  )}
                   {pinnedModuleName && (
                     <p className="mt-1 truncate text-xs text-muted-foreground">
-                      Focused on: {pinnedModuleName}
+                      Legacy focus (course-wide): {pinnedModuleName}
                     </p>
                   )}
                   {currentConv && !pinnedModuleName && (

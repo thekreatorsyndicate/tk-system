@@ -9,7 +9,7 @@ upload source documents, publish courses, and preview the student experience.
 - Next.js 16 with React 19 and Tailwind CSS
 - Convex for backend functions, database, file storage, and scheduled document processing
 - Clerk for authentication
-- OpenAI embeddings and chat by default, optional Gemini test provider, and mock AI fallback for local development
+- OpenAI embeddings and chat by default, optional Gemini test provider, and explicit mock AI for local development
 - shadcn/ui-compatible components and app styling
 
 ## Features
@@ -21,6 +21,10 @@ upload source documents, publish courses, and preview the student experience.
 - Student chat experience scoped to the whole course or a selected module
 - Conversation history with archive and delete controls
 - Source snippets shown alongside assistant answers
+
+See the [Chrome pilot guide](extension/README.md) for setup, lesson links and rollout.
+New accounts are students unless their verified address is in the Convex
+`COACH_EMAILS` provisioning list.
 
 ## Getting Started
 
@@ -45,7 +49,8 @@ npx convex env set MOCK_AI true
 npx convex env set OPENAI_API_KEY your_openai_key
 ```
 
-`OPENAI_API_KEY` is optional while `MOCK_AI` is not set to `false`.
+Set `MOCK_AI=true` explicitly to work without provider keys. An unset value
+pauses processing and chat to prevent unintended provider requests.
 OpenAI remains the default real provider when `MOCK_AI=false`.
 
 To test real AI calls with Gemini's free tier, create a Gemini API key in
